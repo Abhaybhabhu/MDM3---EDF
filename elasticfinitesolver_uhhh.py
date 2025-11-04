@@ -11,7 +11,7 @@ t.cuda.empty_cache()
 ####WATCH OUT FOR CFL CONDITIONS WITH PARAMETERS
 
 size_x,size_y = 398,148
-λ, μ = 5525,2595
+λ, μ = 55.25,25.95
 h, dt = 0.0002,0.1017E-6
 p= 7.850
 
@@ -46,6 +46,7 @@ class simulation():
         self.dims,self.maxtime, self.time = dims,maxtime,0
         self.disp = t.zeros([dims[0],dims[1],2],dtype=float,device = 'cuda')
         self.disp10 = t.zeros([dims[0],dims[1],2,11],dtype=float,device = 'cuda')
+        self.disp10[30,0,0,0:] = 10
         print(1)
         self.timeslices = t.zeros([dims[0],dims[1],2,maxtime],dtype=float,device = 'cuda')
         self.div_curl = t.zeros([dims[0],dims[1],2,maxtime],dtype=float,device = 'cuda')
@@ -66,21 +67,22 @@ class simulation():
     def _10step(self):
         for j in range(100):
             for i in range(9):
-                self.apply_excitation(i)
-                print(i)
+                #self.apply_excitation(i,j)
                 self.forward_diff(i+1)
+                print("max:")
+                print(t.max(self.disp10))
                 self.disp10[...,:,0:2] = self.disp10[...,:,9:]
         self.timeslices[...,:,self.time] = self.disp10[...,:,0]
         self.div_curl[1:-2,1:-2,0,self.time],self.div_curl[1:-2,1:-2,1,self.time] = div_curl(self.disp10[...,0,0],self.disp10[...,1,0])         
             
     #applies a displacement caused by an external force at each timestep
-    def apply_excitation(self,i):
+    def apply_excitation(self,i,j):
         if (self.signal_in[1] == None):
             return
         #if (self.time > len(self.signal_in[0])):
         #    self.timeslices[self.signal_in[1][0],self.signal_in[1][1],0,self.time] = 0
         #    return
-        self.disp10[self.signal_in[1][0],self.signal_in[1][1],0,i] = self.signal_in[0][self.time*10 + i]
+        self.disp10[self.signal_in[1][0],self.signal_in[1][1],0,i] = self.signal_in[0][self.time*j*10 + i]
     
     #removes excitation from boundary for proper plotting
     def rm_excitation(self):
@@ -90,10 +92,10 @@ class simulation():
     #timestep update
     def update(self):
         self._10step()
-        print("max:")
-        print(t.max(self.timeslices[...,:,self.time]))
-        print("min:")
-        print(t.min(self.timeslices[...,:,self.time]))
+        #print("max:")
+        #print(t.max(self.timeslices[...,:,self.time]))
+        #print("min:")
+        #print(t.min(self.timeslices[...,:,self.time]))
         self.time +=1
         
     #runs simulation from start to finish
@@ -106,7 +108,7 @@ class simulation():
         return self.timeslices
 
 #animates frames from simulation
-def animate(data, dt=0.1017e-6, scale=100, clip_val=5):
+def animate(data, dt=0.1017e-6, scale=1000, clip_val=5):
     print("starting...")
     fig, ax = plt.subplots(1, 1, figsize=(12 , 12* (148/398) ))
     data0 = t.sum(t.abs(data),axis=2)
@@ -148,11 +150,11 @@ def imaging(fresults,bresults):
 # asc = pressures.reshape(246, 148, 398) 
 # asc = t.flip(asc, 1)
 # asc = 1E17* asc[:,0,346]    
-numframes=4000
-time = t.linspace(0,(numframes*10)-1,numframes*10,device = 'cuda')
+numframes=240
+time = t.linspace(0,(numframes*1000)-1,numframes*1000,device = 'cuda')
 
 exc = 10*((0.005*np.pi*time).sin())
-exc[999:] = 0
+exc[29999:] = 0
 
 sim= simulation([size_x,size_y],numframes,exc,[30, 0])
 resultsf = sim.run()
