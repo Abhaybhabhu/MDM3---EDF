@@ -4,15 +4,16 @@ import torch as t
 import matplotlib.pyplot as plt
 import seaborn as sns
 import matplotlib.animation as animation
+from scipy.interpolate import interp1d
 
 t.cuda.empty_cache()
 
 
 ####WATCH OUT FOR CFL CONDITIONS WITH PARAMETERS
 
-size_x,size_y = 60,60
-λ, μ = 55.25,25.95
-h, dt = 0.0002,0.1017E-6
+size_x,size_y = 398,148
+λ, μ = 108.04e6,80.3e6
+h, dt = 0.0002,0.1017E-9
 p= 7.850
 
 #calculates 2nd spacial derivatives
@@ -38,6 +39,23 @@ def div_curl(ux,uy):
     div = d1('dx',ux) + d1('dy',uy)
     curl = d1('dx',uy) - d1('dy',ux)
     return div,curl
+
+#interpolates values inbetween timesteps to match dt
+def interpolateAscan():
+    list2 = []
+    with open("waveconfig1/ins3000-000.dat", "r") as file:
+        for i in file:
+            list2.append(i)
+    y = np.array(list2)
+    y = y[2:].astype(float).reshape(246, 148, 398)
+    ascan = y[:,0,299]
+    ascan = ascan / np.max(np.abs(ascan))
+
+    time = np.linspace(0, len(ascan)-1, len(ascan))
+    interp = interp1d(time, ascan)
+    time2 = np.linspace(0, len(ascan)-1, len(ascan)*1000)
+    ascanInterp = interp(time2)
+    return ascanInterp
     
 
 
@@ -56,7 +74,7 @@ class simulation():
     #performs a forward difference step
     def forward_diff(self,i):
         ux = self.disp10[...,0,i]
-        uy = self.disp10[...,0,i]
+        uy = self.disp10[...,1,i]
         out0 = ((dt*dt)/p) *( (λ + μ)*(d2("dx",ux) + d2("dxdy",uy)) + μ*(d2("dx",ux) + d2("dy",ux)))
         out1 = ((dt*dt)/p) *( (λ + μ)*(d2("dy",uy) + d2("dxdy",ux)) + μ*(d2("dx",uy) + d2("dy",uy)))
         self.disp[1:-2,1:-2,0] = out0 + 2* ux[1:-2,1:-2] - self.disp10[1:-2,1:-2,0,i - 1]
@@ -85,7 +103,7 @@ class simulation():
 
         ##NEED TO FIND OUT WHY Y-EXCITEMENT DOES NOTHING
 
-        self.disp10[self.signal_in[1][0],self.signal_in[1][1],0,:] = self.signal_in[0][self.time*10 - 1:self.time*10]
+        self.disp10[self.signal_in[1][0],self.signal_in[1][1],1,:] = self.signal_in[0][self.time*10 - 1:self.time*10]
     
     #removes excitation from boundary for proper plotting
     def rm_excitation(self):
@@ -95,10 +113,11 @@ class simulation():
     #timestep update
     def update(self):
         self._10step()
+        os.system('cls' if os.name == 'nt' else 'clear')
         print("max:")
-        print(t.max(self.timeslices[...,:,self.time]))
+        print(t.max(self.timeslices[1:-2,1:-2,:,self.time]))
         print("min:")
-        print(t.min(self.timeslices[...,:,self.time]))
+        print(t.min(self.timeslices[1:-2,1:-2,:,self.time]))
         self.time +=1
         
     #runs simulation from start to finish
@@ -111,29 +130,37 @@ class simulation():
         return self.timeslices
 
 #animates frames from simulation
-def animate(data, dt=0.1017e-6, scale=100, clip_val=5):
+def animate(data,data2,data3,name, dt=0.1017e-6, scale=10000, clip_val=5):
     print("starting...")
-    fig, ax = plt.subplots(1, 1, figsize=(12 , 12* (148/398) ))
+    fig, (ax1,ax2,ax3) = plt.subplots(3, 1, figsize=(12 , 12* (148/398) ))
     data0 = t.sum(t.abs(data),axis=2)
    
     # Scale and clip to make small changes visible
     data_scaled = t.clip(data0 * scale, -clip_val, clip_val)
-    vmin,vmax = t.min(data_scaled),t.max(data_scaled)
-    hm = sns.heatmap(data_scaled[...,0].detach().cpu().numpy(), ax=ax,vmin=vmin,vmax=vmax, cbar=True, cmap="inferno") 
-    cbar = hm.collections[0].colorbar
+    vmin1,vmax1 = t.min(data_scaled),t.max(data_scaled)
+    vmin2,vmax2 = t.min(data2),t.max(data2)
+    vmin3,vmax3 = t.min(data3),t.max(data3)
+    hm1 = sns.heatmap(data_scaled[...,0].detach().cpu().numpy(), ax=ax1,vmin=vmin1,vmax=vmax1, cbar=True, cmap="inferno")
+    hm2 = sns.heatmap(data2[...,0].detach().cpu().numpy(), ax=ax2,vmin=vmin2,vmax=vmax2, cbar=True, cmap="inferno") 
+    hm3 = sns.heatmap(data3[...,0].detach().cpu().numpy(), ax=ax3,vmin=vmin3,vmax=vmax3, cbar=True, cmap="inferno")  
+    cbar = hm1.collections[0].colorbar
     cbar.set_label("Amplitude (scaled)", rotation=270, labelpad=20)
 
     def update(frame):
-        ax.clear()
-        sns.heatmap((data_scaled[...,frame].transpose(0,1)).detach().cpu().numpy(), ax=ax,vmin=vmin,vmax=vmax,cbar=False, cmap="inferno")
+        ax1.clear()
+        ax2.clear()
+        ax3.clear()
+        sns.heatmap((data_scaled[...,frame].transpose(0,1)).detach().cpu().numpy(), ax=ax1,vmin=vmin1,vmax=vmax1,cbar=False, cmap="inferno")
+        sns.heatmap((data2[...,frame].transpose(0,1)).detach().cpu().numpy(), ax=ax2,vmin=vmin2,vmax=vmax2,cbar=False, cmap="inferno")
+        sns.heatmap((data3[...,frame].transpose(0,1)).detach().cpu().numpy(), ax=ax3,vmin=vmin3,vmax=vmax3,cbar=False, cmap="inferno")
         # Add frame counter / time step
-        t = frame * 0.1017e-3
-        ax.set_title(f"Frame {frame + 1}/{data_scaled.shape[-1]} | t = {t:.2e} s", fontsize=14)
+        t = frame * 0.1017e-6
+        ax1.set_title(f"Frame {frame + 1}/{data_scaled.shape[-1]} | t = {t:.2e} s", fontsize=14)
         os.system('cls' if os.name == 'nt' else 'clear')
         print(f"animation {frame * 100 / data_scaled.shape[-1]:.1f}% generated")
     
     ani = animation.FuncAnimation(fig, update, frames=data_scaled.shape[-1], interval=50, blit=False)
-    ani.save("wave_graph.gif", writer=animation.PillowWriter(fps=30))
+    ani.save(name, writer=animation.PillowWriter(fps=24))
     print("Done!")
     
 # Load synthetic ascan
@@ -143,32 +170,30 @@ def animate(data, dt=0.1017e-6, scale=100, clip_val=5):
 #        data_list.append(line)
         
 def imaging(fresults,bresults):
-    bw = t.flip(bresults,axis=-1)
+    bw = t.flip(bresults,[-1])
     fw = fresults
     image = t.sum(t.sum(bw * fw,dims=-1),axis=-1)
     sns.heatmap(image.detach().cpu().numpy(),cmap="seismic")
     plt.show() 
 
-# pressures = t.tensor(data_list[2:]).astype(float)
-# asc = pressures.reshape(246, 148, 398) 
-# asc = t.flip(asc, 1)
-# asc = 1E17* asc[:,0,346]    
-numframes=240
+asc = interpolateAscan()
+mean_amp = np.mean(asc[asc != 0])
+dom_freq = np.argmax(np.fft.fft(asc))* dt
+
+numframes=246
 time = t.linspace(0,(numframes*1000)-1,numframes*1000,device = 'cuda')
 
-exc = 10*((0.005*np.pi*time).sin())
-exc[29999:] = 0
+exc = 20*asc[90000:137000]
+exc= t.tensor(np.hstack([exc, np.zeros(len(asc) - len(exc))]))
+print(exc.shape)
 
 sim= simulation([size_x,size_y],numframes,exc,[30, 0])
 resultsf = sim.run()
-sns.heatmap((t.sum(t.abs(resultsf),axis=2)[...,-1]).detach().cpu().numpy(),cmap="inferno")
-plt.show() 
 
-#rtm =simulation([size_x,size_y],numframes,t.flip(exc,[0]),[346, 0])
-#resultsb = rtm.run()
-#sns.heatmap((t.sum(t.abs(resultsb),axis=2)[...,-1]).detach().cpu().numpy(),cmap="inferno") 
-#plt.show()
-animate(resultsf)
+rtm =simulation([size_x,size_y],numframes,t.flip(t.tensor(asc),[0]),[299, 0])#??? idk
+resultsb = rtm.run() 
 
-#imaging(resultsf,resultsb)
+#animate(resultsb,rtm.div_curl[...,0,:],rtm.div_curl[...,1,:],name='wavegraphrtm.gif')
+
+imaging(resultsf,resultsb)
 
