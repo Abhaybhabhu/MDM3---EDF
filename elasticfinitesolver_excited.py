@@ -132,7 +132,7 @@ class simulation():
 #animates frames from simulation
 def animate(data,data2,data3,name, dt=0.1017e-6, scale=10000, clip_val=5):
     print("starting...")
-    fig, (ax1,ax2,ax3) = plt.subplots(3, 1, figsize=(12 , 12* (148/398) ))
+    fig, (ax1,ax2,ax3) = plt.subplots(3, 1, figsize=(12 , 32* (148/398) ))
     data0 = t.sum(t.abs(data),axis=2)
    
     # Scale and clip to make small changes visible
@@ -172,8 +172,12 @@ def animate(data,data2,data3,name, dt=0.1017e-6, scale=10000, clip_val=5):
 def imaging(fresults,bresults):
     bw = t.flip(bresults,[-1])
     fw = fresults
-    image = t.sum(t.sum(bw * fw,dims=-1),axis=-1)
-    sns.heatmap(image.detach().cpu().numpy(),cmap="seismic")
+    image = t.sum(bw * fw,axis=-1)
+    fig, (ax1,ax2) = plt.subplots(1,2,figsize=(12 , 24* (148/398)))
+    ax1.heatmap(image[...,0].detach().cpu().numpy(),cmap="seismic")
+    ax2.heatmap(image[...,1].detach().cpu().numpy(),cmap="seismic")
+    ax1.set_title('x-displacement')
+    ax2.set_title('y-displacement')
     plt.show() 
 
 asc = interpolateAscan()
@@ -181,7 +185,6 @@ mean_amp = np.mean(asc[asc != 0])
 dom_freq = np.argmax(np.fft.fft(asc))* dt
 
 numframes=246
-time = t.linspace(0,(numframes*1000)-1,numframes*1000,device = 'cuda')
 
 exc = 20*asc[90000:137000]
 exc= t.tensor(np.hstack([exc, np.zeros(len(asc) - len(exc))]))
@@ -194,6 +197,12 @@ rtm =simulation([size_x,size_y],numframes,t.flip(t.tensor(asc),[0]),[299, 0])#??
 resultsb = rtm.run() 
 
 #animate(resultsb,rtm.div_curl[...,0,:],rtm.div_curl[...,1,:],name='wavegraphrtm.gif')
+
+time = t.linspace(0,(numframes)-1,numframes,device = 'cuda')
+fig,ax = plt.subplots()
+ax.plot(time,resultsf[299,0,1,:].detach().cpu().numpy())
+ax.plot(time,asc)
+plt.show()
 
 imaging(resultsf,resultsb)
 
