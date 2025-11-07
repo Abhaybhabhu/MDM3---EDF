@@ -106,7 +106,7 @@ class simulation():
         self.disp10[self.signal_in[1][0],self.signal_in[1][1],1,:] = self.signal_in[0][self.time*10 - 1:self.time*10]
     
     #removes excitation from boundary for proper plotting
-    def rm_excitation(self):
+        def rm_excitation(self):
         for i in range(len(self.timeslices)):
             self.timeslices[self.signal_in[1][0],self.signal_in[1][1],:,:] = 0
     
@@ -173,11 +173,13 @@ def imaging(fresults,bresults):
     bw = t.flip(bresults,[-1])
     fw = fresults
     image = t.sum(bw * fw,axis=-1)
+    div,curl = div_curl(image[...,0],image[...,1])
+
     fig, (ax1,ax2) = plt.subplots(1,2,figsize=(12 , 24* (148/398)))
-    sns.heatmap(image[...,0].detach().cpu().numpy(), ax = ax1, cmap="seismic")
-    sns.heatmap(image[...,1].detach().cpu().numpy(), ax = ax2, cmap="seismic")
-    ax1.set_title('x-displacement')
-    ax2.set_title('y-displacement')
+    sns.heatmap((div.transpose(0,1)).detach().cpu().numpy(), ax = ax1, cmap="seismic")
+    sns.heatmap((curl.transpose(0,1)).detach().cpu().numpy(), ax = ax2, cmap="seismic")
+    ax1.set_title('divergence')
+    ax2.set_title('curl')
     plt.show() 
 
 asc = interpolateAscan()
@@ -190,7 +192,7 @@ exc = 20*asc[90000:137000]
 exc= t.tensor(np.hstack([exc, np.zeros(len(asc) - len(exc))]))
 print(exc.shape)
 
-sim= simulation([size_x,size_y],numframes,exc,[30, 0])
+sim= simulation([size_x,size_y],numframes,exc,[99, 0])
 resultsf = sim.run()
 
 rtm =simulation([size_x,size_y],numframes,t.flip(t.tensor(asc)*20,[0]),[299, 0])#??? idk
