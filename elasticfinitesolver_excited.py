@@ -174,8 +174,8 @@ def imaging(fresults,bresults):
     fw = fresults
     image = t.sum(bw * fw,axis=-1)
     fig, (ax1,ax2) = plt.subplots(1,2,figsize=(12 , 24* (148/398)))
-    ax1.heatmap(image[...,0].detach().cpu().numpy(),cmap="seismic")
-    ax2.heatmap(image[...,1].detach().cpu().numpy(),cmap="seismic")
+    sns.heatmap(image[...,0].detach().cpu().numpy(), ax = ax1, cmap="seismic")
+    sns.heatmap(image[...,1].detach().cpu().numpy(), ax = ax2, cmap="seismic")
     ax1.set_title('x-displacement')
     ax2.set_title('y-displacement')
     plt.show() 
@@ -193,15 +193,17 @@ print(exc.shape)
 sim= simulation([size_x,size_y],numframes,exc,[30, 0])
 resultsf = sim.run()
 
-rtm =simulation([size_x,size_y],numframes,t.flip(t.tensor(asc),[0]),[299, 0])#??? idk
+rtm =simulation([size_x,size_y],numframes,t.flip(t.tensor(asc)*20,[0]),[299, 0])#??? idk
 resultsb = rtm.run() 
 
-#animate(resultsb,rtm.div_curl[...,0,:],rtm.div_curl[...,1,:],name='wavegraphrtm.gif')
+#animate(resultsf,sim.div_curl[...,0,:], sim.div_curl[...,1,:],name='wavegraphfwd.gif')
+#animate(resultsb,rtm.div_curl[...,0,:],rtm.div_curl[...,1,:],name='wavegraphbwd.gif')
 
-time = t.linspace(0,(numframes)-1,numframes,device = 'cuda')
+time0 = t.linspace(0,(numframes)-1,numframes,device = 'cuda')
+time1 = t.linspace(0,(numframes)-1,numframes*1000,device = 'cuda')
 fig,ax = plt.subplots()
-ax.plot(time,resultsf[299,0,1,:].detach().cpu().numpy())
-ax.plot(time,asc)
+ax.plot(time0.detach().cpu().numpy(),resultsf[299,0,1,:].detach().cpu().numpy())
+ax.plot(time1.detach().cpu().numpy(),asc)
 plt.show()
 
 imaging(resultsf,resultsb)
